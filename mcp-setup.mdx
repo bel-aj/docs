@@ -131,10 +131,10 @@ Tool inputs use snake_case names for the REST parameters, such as `program_id` f
 | `get_post_metrics_history` | One post's daily metrics, oldest first, with the change from the day before |
 | `get_post_insights` | One post's Instagram performance and Reel watch metrics, plus the account's audience |
 | `get_post_analysis` | One post's storyboard scenes and organic and paid retention |
-| `get_analytics_overview` | Totals, platform breakdowns, top posts, and top creators. `attribution: gained` returns the dashboard Performance chart's views gained without top posts, and `group_by: day` adds daily totals |
+| `get_analytics_overview` | Totals, platform breakdowns, top posts, and top creators. Pass `program_id`, `group_by: day`, `from_date`, and `to_date` for daily program posts, views, and CPM (published attribution and visible creator pay only). `attribution: gained` shows views gained and omits money and top posts. |
 | `list_analytics_videos` | One row per post with metrics. `attribution: gained` returns what each post gained in the dates |
 | `get_comment_dm_analytics` | Comment-to-DM funnel (opt-ins, first DMs sent, link clicks, unique clickers, link clicks per country) by program, creator account, post, or day |
-| `list_creators` | Visible creators with each program's join date (`joinedAt`), coach (`coach`), and invite reference (`externalRef`), social profiles, linked Discord user IDs and usernames, enhancement opt-ins, and niches |
+| `list_creators` | Visible creators with per-program join date, first post date, trial status, warm-up submission, current coach, invite reference, and Discord channel IDs for the owning workspace when creator PII is visible. Internal Campaign Manager assignments are not returned. |
 | `get_creator_audience` | The audience of each account a creator uses on your programs |
 | `list_creator_feed` | A creator's public posts, newest first: stored feed reads plus campaign posts, with counts, the platform's paid-partnership label, and the campaign program |
 | `list_applications` | Creator applications to Canvas programs, with pending, approved, or rejected status and the invite reference (`externalRef`) |
@@ -215,6 +215,8 @@ For example, after you have reviewed the video:
 `payment.state` is `paid` (the money reached the creator's Launchpoint balance, not withdrawn), `pending`, `excluded`, `credit_missing` (brand money was spent but the creator credit is missing; contact Launchpoint), `clawed_back`, `paid_off_platform`, or `unknown`. Amounts are whole cents.
 
 Every list tool uses bounded pages. Ask the assistant to keep paging when you need the full matching set. Read every page before you exclude posts: excluded posts leave `list_posts`, so later pages move. `get_posts` still returns an excluded post with its exclusion record.
+
+The published daily totals and added creator and post fields require the matching backend deploy. Filter posts with `program_ids`, `from_date`, and `to_date`. A rejected published post has a nullable `rejection.reason`; rejected submissions that never published are in `list_media` with `status: rejected` (see `rejectionComments`). Exclusion notices are in `exclusion.message` when one was recorded.
 
 To find a creator by social handle, use `search` on `list_creators` for approved creators or on `list_applications` for applicants. Most tools that filter by `creator_id` also accept `creator_handle`, the creator's exact handle with or without a leading `@`.
 
@@ -357,7 +359,7 @@ MCP sends the API key as a bearer token:
 Authorization: Bearer lp_pk_...
 ```
 
-Each MCP request uses one normal v1 rate-limit slot. The default is 200 requests per minute per key; approved partner accounts receive 400. A revoked key stops working at once.
+Each MCP request uses one normal v1 rate-limit slot. After the matching backend deploy, the default is 300 requests per minute per key; approved partner accounts receive 600. A revoked key stops working at once.
 
 ## Troubleshooting
 
