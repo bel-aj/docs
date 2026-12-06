@@ -6261,7 +6261,7 @@
           "Analytics"
         ],
         "summary": "Report the comment-to-DM funnel",
-        "description": "Comment-to-DM attribution for each visible program: how many leads opted in, how many got the first DM, and how many tapped the DM link.\n\nEvery row has the same fields. A field the chosen grouping does not use is `null`. Group the report with `groupBy`:\n\n- `program` (default): one row per program.\n- `account`: one row per program and creator account that sent the DMs.\n- `post`: one row per program, creator account, and the post the lead commented on. `postId` is the id used by `GET /posts` when the post is tracked; otherwise it is `null`. A lead who DMed the keyword directly has no post, so that row has a `null` `platformPostId`.\n- `day`: one row per day.\n\nEach event counts on its own day in America/New_York, the same rule as the dashboard DMs sent and DM clicks tiles: an opt-in on the day the conversation opened, a DM on the day it was sent, a tap on the day of the tap. `fromDate` and `toDate` apply to those days, so a tap can fall in a range that does not include its DM.\n\nTaps on links sent by Launchpoint's earlier comment automations (before 2026-09-27) are included and belong to their post. Opt-ins and sends from that period were not stored.\n\nSort with `sortBy` and `sortOrder` (default `desc`). `sortBy` defaults to `date` for `groupBy=day` and to `linkClicks` otherwise; `sortBy=date` works only with `groupBy=day`. Ties keep a stable order, so pages do not shift between reads. `summary` sums every row in the report, not only the current page.\n\nEach row and `summary` have `linkClicksByCountry`: the link taps per country, most taps first. Launchpoint finds the country from the IP address of the tap. With `groupBy=post` this gives the taps per video per country. `country` is `null` when it is not known, which is true for every tap made before this field was added. The API does not return IP addresses.\n",
+        "description": "Comment-to-DM attribution for each visible program: how many leads opted in, how many got the first DM, and how many tapped the DM link.\n\nEvery row has the same fields. A field the chosen grouping does not use is `null`. Group the report with `groupBy`:\n\n- `program` (default): one row per program.\n- `account`: one row per program and creator account that sent the DMs.\n- `post`: one row per program, creator account, and the post the lead commented on. `postId` is the id used by `GET /posts` when the post is tracked; otherwise it is `null`. A lead who DMed the keyword directly has no post, so that row has a `null` `platformPostId`.\n- `day`: one row per day.\n\nEach event counts on its own day in America/New_York, the same rule as the dashboard DMs sent and DM clicks tiles: an opt-in on the day the conversation opened, a DM on the day it was sent, a tap on the day of the tap. `fromDate` and `toDate` apply to those days, so a tap can fall in a range that does not include its DM.\n\nTaps on links sent by Launchpoint's earlier comment automations (before 2026-09-27) are included and belong to their post. Opt-ins and sends from that period were not stored.\n\nSort with `sortBy` and `sortOrder` (default `desc`). `sortBy` defaults to `date` for `groupBy=day` and to `linkClicks` otherwise; `sortBy=date` works only with `groupBy=day`. Ties keep a stable order, so pages do not shift between reads. `summary` sums every row in the report, not only the current page.\n\nEach row and `summary` have `linkClicksByCountry`: the link taps per country, most taps first. Launchpoint finds the country from the IP address of the tap. With `groupBy=post` this gives the taps per video per country. `country` is `null` when it is not known, which is true for every tap made before this field was added. The API does not return IP addresses.\n\nEach page computes the whole report again. To read every row, use `GET /analytics/comment-dms/export` once instead of paging.\n\nOne comment-to-DM read runs at a time for a workspace. A request sent while another runs returns `429` with code `comment_dm_report_busy`. Wait for the first request to end, then send it again.\n",
         "parameters": [
           {
             "$ref": "#/components/parameters/ScopeParam"
@@ -6578,7 +6578,115 @@
             "description": "API key is invalid or missing"
           },
           "429": {
-            "description": "Request rate limit exceeded"
+            "description": "Request rate limit exceeded, another comment-to-DM read is running for the workspace (`comment_dm_report_busy`), or the read passed its time limit"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        }
+      }
+    },
+    "/analytics/comment-dms/export": {
+      "get": {
+        "tags": [
+          "Analytics"
+        ],
+        "summary": "Download the comment-to-DM funnel as CSV",
+        "description": "The report of `GET /analytics/comment-dms` as one CSV file, with a line for each row of the report in its sort order.\n\nUse this endpoint to read every row of a report. `GET /analytics/comment-dms` computes the whole report again for each page, so paging through a large report is slow. This endpoint computes it once.\n\nIt takes the filters, `groupBy`, `sortBy`, and `sortOrder` of the report. `page` and `limit` do not apply.\n\nThe columns are the fields of a report row: `programId`, `programName`, `handle`, `platform`, `creatorId`, `platformPostId`, `postId`, `postUrl`, `date`, `optIns`, `dmsSent`, `linkClicks`, `uniqueClickers`. A field the chosen grouping does not use is an empty cell. The file has no `linkClicksByCountry` and no `summary`; read those from `GET /analytics/comment-dms`.\n\nA file holds at most 25,000 rows. A larger report returns `400`: use a shorter date range or one `programId`.\n\nOne comment-to-DM read runs at a time for a workspace, this endpoint or `GET /analytics/comment-dms`. A request sent while another runs returns `429` with code `comment_dm_report_busy`. Wait for the first request to end, then send it again.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ScopeParam"
+          },
+          {
+            "in": "query",
+            "name": "programId",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Narrow the report to one program"
+          },
+          {
+            "in": "query",
+            "name": "groupBy",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "program",
+                "account",
+                "post",
+                "day"
+              ],
+              "default": "program"
+            },
+            "description": "How to group the rows"
+          },
+          {
+            "in": "query",
+            "name": "sortBy",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "linkClicks",
+                "uniqueClickers",
+                "dmsSent",
+                "optIns",
+                "date"
+              ]
+            },
+            "description": "Field to sort rows by. Defaults to `date` for groupBy=day and `linkClicks` otherwise. `date` needs groupBy=day"
+          },
+          {
+            "in": "query",
+            "name": "sortOrder",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "default": "desc"
+            },
+            "description": "Sort direction"
+          },
+          {
+            "in": "query",
+            "name": "fromDate",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "Count events on or after this day (YYYY-MM-DD, America/New_York)"
+          },
+          {
+            "in": "query",
+            "name": "toDate",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "Count events on or before this day (YYYY-MM-DD, America/New_York)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "CSV stream",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid parameter, or the report has more than 25,000 rows"
+          },
+          "401": {
+            "description": "API key is invalid or missing"
+          },
+          "429": {
+            "description": "Request rate limit exceeded, another comment-to-DM read is running for the workspace (`comment_dm_report_busy`), or the read passed its time limit"
           },
           "500": {
             "description": "Server error"
